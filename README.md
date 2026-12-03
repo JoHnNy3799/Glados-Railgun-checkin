@@ -303,8 +303,9 @@ Windows PowerShell 用 `$env:GLADOS_COOKIES='[...]'`。
 GLaDOS 自 2026-11 起在签到接口上启用了 **Cloudflare Turnstile 人机验证**（`/api/user/checkin/challenge` 返回 sitekey，签到请求必须附带浏览器产生的一次性令牌），纯 HTTP 脚本签到已被服务端拒绝（`code 5`），GitHub Actions 云端环境无法通过该验证。因此：
 
 - **真实签到由本机 Windows 计划任务 + 真实 Chrome 完成**（`D:/agent/bin/glados_browser_checkin.py`，每天 7 个时段 09:30/11:30/13:30/15:30/17:30/19:30/21:30，已签到时段走 API 预检 2 秒内退出；服务端轮换会话时页面自动续期并回写 cookie）。
-  - 浏览器固定 `--no-proxy-server` 直连：系统代理指向 Clash 时 Chrome 到 glados.cloud 会超时（实测 `ERR_TIMED_OUT`），直连正常；直连失败时自动改用系统代理重试一次。
-  - 打开页面失败会重试 3 次；漏签、Cookie 失效、签到失败都会弹 Windows 系统通知提醒（同类每天最多一次）。
+  - **自动选路（Clash 代理 / 直连）**：Cloudflare 人机验证对出口 IP 敏感，两条线路各有失灵的时候——2026-11-24 Clash 整体故障只有直连可用；2026-12-03 联通网络下直连时验证不放行（页面报 `Human verification timed out` / `failed to load`），走 Clash 秒过。脚本按「上次成功者优先 → 线路体检 → 当天失败者降级」排序逐条尝试，验证失败立即换线路。
+  - 浏览器以 480×360 小窗停在右下角并置顶但不激活（Turnstile 要求窗口真实可见，被遮挡/最小化会被拒）；所有后台调用（curl / PowerShell）带 `CREATE_NO_WINDOW`，不弹黑窗抢焦点。
+  - 打开页面失败会重试；漏签、Cookie 失效、签到失败都会弹 Windows 系统通知并推送到方糖（同类每天最多一次）。
 - **云端 Actions 只做只读看护**（`watch.py`，每天北京时间 21:00）：检查 `GLADOS_COOKIES` 认证是否仍有效，失效时显红提醒把最新 Cookie 同步到 secret。
 - `checkin.py`（上游 challenge/proof 协议实现）保留在仓库中备查，不再被 workflow 调用。
 - `GLADOS_COOKIES` secret 需与本机 `cookie.txt` 保持同步（会话被服务端轮换后，secret 里的旧值会失效并触发看护显红）。
